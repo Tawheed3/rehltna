@@ -11,6 +11,11 @@ class SubcategoryItem {
   int totalItemsRecursive;
   final String? whatsapp;
   final int order; // ✅ حقل الترتيب من الباك إند
+  /// 'category' or 'season' (seasons: summer, winter, ... shown as circles on home)
+  final String kind;
+  /// season card color as hex (#rrggbb) and icon key (sun, snowflake, ...)
+  final String? color;
+  final String? icon;
 
   SubcategoryItem({
     required this.id,
@@ -23,6 +28,9 @@ class SubcategoryItem {
     this.totalItemsRecursive = 0,
     this.whatsapp,
     this.order = 0, // ✅ قيمة افتراضية
+    this.kind = 'category',
+    this.color,
+    this.icon,
   });
 
   factory SubcategoryItem.fromJson(Map<String, dynamic> json) {
@@ -50,6 +58,9 @@ class SubcategoryItem {
       totalItemsRecursive: actualTotal,
       whatsapp: json['whatsapp'],
       order: int.tryParse(json['order']?.toString() ?? '0') ?? 0, // ✅ قراءة order من الباك إند
+      kind: json['kind']?.toString() ?? 'category',
+      color: json['color']?.toString(),
+      icon: json['icon']?.toString(),
     );
   }
 
@@ -58,6 +69,8 @@ class SubcategoryItem {
   }
 
   bool get hasChildren => children.isNotEmpty;
+
+  bool get isSeason => kind == 'season';
 
   /// ✅ الحصول على رابط البانر حسب اللغة
   String? getBanner(String langCode) {

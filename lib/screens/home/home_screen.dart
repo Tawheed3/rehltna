@@ -59,6 +59,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     await Future.wait([
       itemsProvider.loadAllItemsIntoCategories(),
+      itemsProvider.fetchSeasons(),
       settingsProvider.fetchSettings(),
       featuresProvider.fetchFeatures(),
       reviewsProvider.fetchAllReviews()
@@ -275,6 +276,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return RefreshIndicator(
       onRefresh: () async {
         await ip.loadAllItemsIntoCategories();
+        await ip.fetchSeasons();
         await sp.fetchSettings();
         await context.read<FeaturesProvider>().fetchFeatures();
         await context.read<ReviewsProvider>().fetchAllReviews();
@@ -286,6 +288,9 @@ class _HomeScreenState extends State<HomeScreen> {
           // الشريط المتحرك
           _buildTickerBar(isDark),
           const SizedBox(height: 8),
+
+          // المواسم (دوائر) — same square images as the website
+          _buildSeasonsSection(ip.seasons, ss, isDark, sw),
 
           // العروض الخاصة — Selector: only this section rebuilds when features load
           Selector<FeaturesProvider, List<ItemModel>>(
@@ -364,6 +369,150 @@ class _HomeScreenState extends State<HomeScreen> {
             child: _TickerText(
               items: tickerItems,
               isDark: isDark,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ==================== المواسم ====================
+
+  static const Map<String, IconData> _seasonIcons = {
+    'sun': Icons.wb_sunny,
+    'flower': Icons.local_florist,
+    'snowflake': Icons.ac_unit,
+    'mountain': Icons.landscape,
+    'leaf': Icons.eco,
+    'palm': Icons.beach_access,
+    'star': Icons.star,
+    'moon': Icons.nightlight_round,
+  };
+
+  Color _hexColor(String? hex, Color fallback) {
+    final value = int.tryParse((hex ?? '').replaceFirst('#', ''), radix: 16);
+    return value == null ? fallback : Color(0xFF000000 | value);
+  }
+
+  Widget _buildSeasonsSection(
+    List<SubcategoryItem> seasons,
+    SettingsService ss,
+    bool isDark,
+    double sw,
+  ) {
+    // seasons without active trips are already left out by the API
+    if (seasons.isEmpty) return const SizedBox.shrink();
+
+    // five circles fit across a phone; bigger screens get bigger circles
+    final circle = ((sw - 32 - 4 * 10) / 5).clamp(60.0, 110.0);
+    final titleColor = isDark ? Colors.white : const Color(0xFF1F2A44);
+    const accent = Color(0xFFFF681A); // orange from the design
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 10),
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(width: 26, height: 3, decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(2))),
+              const SizedBox(width: 10),
+              const Icon(Icons.calendar_month, color: accent, size: 22),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  'اكتشف رحلاتنا حسب الموسم',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: titleColor),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Container(width: 26, height: 3, decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(2))),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: circle + 62,
+            // centered when only a few seasons, scrollable when they overflow
+            child: Center(
+              child: ListView.separated(
+              shrinkWrap: true,
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: seasons.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 10),
+              itemBuilder: (context, index) {
+                final season = seasons[index];
+                final color = _hexColor(season.color, AppColors.primary);
+                final title = season.getTitle(ss.languageCode);
+                final words = title.trim().split(RegExp(r'\s+'));
+                final banner = season.getBanner(ss.languageCode);
+                final placeholder = Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [color.withOpacity(0.35), color.withOpacity(0.75)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                  ),
+                  child: Icon(_seasonIcons[season.icon] ?? Icons.wb_sunny, color: Colors.white, size: circle * 0.4),
+                );
+
+                return GestureDetector(
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (c) => CategoryScreen(
+                        sectionId: season.id.toString(),
+                        title: title,
+                        color: color,
+                      ),
+                    ),
+                  ),
+                  child: SizedBox(
+                    width: circle,
+                    child: Column(
+                      children: [
+                        Container(
+                          width: circle,
+                          height: circle,
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            color: color,
+                            shape: BoxShape.circle,
+                            boxShadow: [BoxShadow(color: color.withOpacity(0.25), blurRadius: 8, offset: const Offset(0, 3))],
+                          ),
+                          child: Container(
+                            padding: const EdgeInsets.all(2),
+                            decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                            child: ClipOval(
+                              // square 600 × 600 image shown as a circle
+                              child: banner != null && banner.isNotEmpty
+                                  ? CachedNetworkImage(
+                                      imageUrl: banner,
+                                      fit: BoxFit.cover,
+                                      errorWidget: (c, url, e) => placeholder,
+                                    )
+                                  : placeholder,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        // "إجازة" on the first line, the season name under it
+                        Text(
+                          words.length > 1 ? '${words.first}\n${words.skip(1).join(' ')}' : title,
+                          textAlign: TextAlign.center,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 14, height: 1.15, fontWeight: FontWeight.w800, color: color),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
             ),
           ),
         ],
@@ -469,7 +618,8 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             child: Container(
               width: double.infinity,
-              height: 180,
+              // 2:1 — the same 800 × 400 image the website uses
+              height: (MediaQuery.of(context).size.width - 32) / 2,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(20),
                 boxShadow: [
@@ -565,16 +715,27 @@ class _HomeScreenState extends State<HomeScreen> {
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.2),
+                                color: Colors.black.withOpacity(0.45),
                                 borderRadius: BorderRadius.circular(20),
                               ),
-                              child: Text(
-                                '$totalItems رحلة متاحة',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    _getIconForCategory(int.tryParse(categoryId) ?? 0),
+                                    color: Colors.white,
+                                    size: 16,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    '$totalItems رحلة متاحة',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                             Container(

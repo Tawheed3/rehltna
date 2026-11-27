@@ -13,6 +13,7 @@ class ItemsProvider extends BaseProvider {
   List<ItemModel> _items = [];
   List<ItemModel> _endedItems = [];
   List<SubcategoryItem> _itemTypes = [];
+  List<SubcategoryItem> _seasons = [];
   bool _hasMoreData = true;
   int _currentPage = 1;
   bool _hasLoadedOnce = false;
@@ -20,6 +21,8 @@ class ItemsProvider extends BaseProvider {
   List<ItemModel> get items => _items;
   List<ItemModel> get endedItems => _endedItems;
   List<SubcategoryItem> get itemTypes => _itemTypes;
+  /// travel seasons that currently have active trips (the API leaves out empty ones)
+  List<SubcategoryItem> get seasons => _seasons;
   bool get hasMoreData => _hasMoreData;
   bool get hasLoadedOnce => _hasLoadedOnce;
 
@@ -76,6 +79,17 @@ class ItemsProvider extends BaseProvider {
     }
     _hasLoadedOnce = true;
     stopLoading();
+  }
+
+  Future<void> fetchSeasons() async {
+    final data = await getRequest('seasons');
+    if (data != null && data['code'] == 200 && data['data'] is List) {
+      _seasons = (data['data'] as List)
+          .map((s) => SubcategoryItem.fromJson(s))
+          .toList()
+        ..sort((a, b) => a.order.compareTo(b.order));
+      notifyListeners();
+    }
   }
 
   Future<void> loadAllItemsIntoCategories() async {
@@ -275,6 +289,9 @@ class ItemsProvider extends BaseProvider {
       for (var child in type.children) {
         if (child.id == id) return child;
       }
+    }
+    for (var season in _seasons) {
+      if (season.id == id) return season;
     }
     return null;
   }
